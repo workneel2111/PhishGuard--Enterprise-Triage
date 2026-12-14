@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PhishGuard Enterprise | SOC L1 Email Threat & Awareness Platform</title>
+    <style>
+        :root {
+            --bg: #0b1120;
+            --panel: #111827;
+            --card: #1e293b;
+            --border: #334155;
+            --accent: #38bdf8;
+            --text: #f1f5f9;
+            --muted: #94a3b8;
+        }
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 24px;
+        }
+        .container { max-width: 1100px; margin: auto; }
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 16px;
+            margin-bottom: 24px;
+        }
+        .header h1 { margin: 0; color: var(--accent); font-size: 24px; }
+        .badge-soc {
+            background: #0284c7;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.5px;
+        }
+        .input-panel {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 10px;
+            padding: 20px;
+        }
+        textarea {
+            width: 100%;
+            height: 170px;
+            background: var(--bg);
+            color: #e2e8f0;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 12px;
+            font-family: Consolas, monospace;
+            font-size: 13px;
+            box-sizing: border-box;
+            margin-bottom: 14px;
+        }
+        .controls {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        input[type="file"] {
+            background: var(--card);
+            padding: 8px;
+            border-radius: 6px;
+            border: 1px solid var(--border);
+            color: var(--muted);
+        }
+        button {
+            background: #0284c7;
+            color: white;
+            border: none;
+            padding: 11px 22px;
+            border-radius: 6px;
+            font-weight: 600;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        button:hover { background: #0369a1; }
+        #results { display: none; margin-top: 28px; }
+        .verdict-box {
+            padding: 20px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .crit { background: rgba(127, 29, 29, 0.85); border-left: 6px solid #ef4444; }
+        .warn { background: rgba(120, 53, 15, 0.85); border-left: 6px solid #f59e0b; }
+        .clean { background: rgba(6, 78, 59, 0.85); border-left: 6px solid #10b981; }
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-bottom: 18px; }
+        .card {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 18px;
+        }
+        .card h3 {
+            margin-top: 0;
+            color: var(--accent);
+            font-size: 15px;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 8px;
+        }
+        .finding-item {
+            background: var(--card);
+            padding: 12px;
+            border-radius: 6px;
+            margin-bottom: 10px;
+            border-left: 4px solid #38bdf8;
+        }
+        .awareness-note {
+            margin-top: 6px;
+            font-size: 13px;
+            color: #fde047;
+        }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--border); }
+        th { color: var(--muted); }
+        code { background: var(--card); padding: 2px 6px; border-radius: 4px; font-size: 12px; word-break: break-all; }
+        .tag {
+            display: inline-block;
+            background: #334155;
+            padding: 3px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            margin: 3px;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <div>
+            <h1>PhishGuard Enterprise Triage</h1>
+            <span style="color: var(--muted); font-size: 13px;">Multi-Engine Phishing Forensics & Employee Awareness Training Suite</span>
+        </div>
+        <span class="badge-soc">SOC TIER-1 PLAYBOOK ENGINE</span>
+    </div>
+
+    <div class="input-panel">
+        <textarea id="rawEmail" placeholder="Paste full raw email source (Headers + Body) here..."></textarea>
+        <div class="controls">
+            <input type="file" id="emlFile" accept=".eml,.txt">
+            <button onclick="runTriage()">Run Threat Intelligence Triage</button>
+            <span id="loader" style="display:none; color: var(--accent); font-size: 14px;">Querying VirusTotal, Google Safe Browsing, AbuseIPDB, URLhaus & OpenPhish...</span>
+        </div>
+    </div>
+
+    <div id="results">
+        <div id="verdictBanner" class="verdict-box"></div>
+
+        <div class="card" style="margin-bottom: 18px;">
+            <h3>SOC Findings & Employee Phishing Awareness Breakdown</h3>
+            <div id="findingsContainer"></div>
+            <div id="mitreContainer" style="margin-top: 12px;"></div>
+        </div>
+
+        <div class="grid-2">
+            <div class="card">
+                <h3>Header Forensics & Live DNS Policy</h3>
+                <p><strong>From:</strong> <span id="metaFrom"></span></p>
+                <p><strong>Reply-To:</strong> <span id="metaReply"></span></p>
+                <p><strong>Return-Path:</strong> <span id="metaReturn"></span></p>
+                <p><strong>Live DMARC Record:</strong> <code id="dnsDmarc"></code></p>
+                <p><strong>Live SPF Record:</strong> <code id="dnsSpf"></code></p>
+            </div>
+            <div class="card">
+                <h3>Infrastructure & IP Intelligence (AbuseIPDB)</h3>
+                <p><strong>Originating Mail IP:</strong> <span id="ipAddr"></span></p>
+                <p><strong>Abuse Confidence Score:</strong> <span id="ipScore"></span>%</p>
+                <p><strong>ISP / Hosting Provider:</strong> <span id="ipIsp"></span></p>
+                <p><strong>Country / Total Reports:</strong> <span id="ipGeo"></span></p>
+                <p><strong>Google Safe Browsing:</strong> <span id="gsbSummary"></span></p>
+            </div>
+        </div>
+
+        <div class="card" style="margin-bottom: 18px;">
+            <h3>Extracted URL Threat Matrix (VirusTotal + URLhaus + OpenPhish)</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Extracted URL</th>
+                        <th>VirusTotal</th>
+                        <th>URLhaus (abuse.ch)</th>
+                        <th>OpenPhish Feed</th>
+                    </tr>
+                </thead>
+                <tbody id="urlTableBody"></tbody>
+            </table>
+        </div>
+
+        <div class="card">
+            <h3>Attachment Forensics (SHA-256 & VirusTotal File Intel)</h3>
+            <table>
+                <thead>
+                    <tr>
+                        <th>Filename</th>
+                        <th>Size</th>
+                        <th>SHA-256 Hash</th>
+                        <th>VirusTotal Detections</th>
+                    </tr>
+                </thead>
+                <tbody id="attTableBody"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<script>
+async function runTriage() {
+    const rawEmail = document.getElementById("rawEmail").value;
+    const fileInput = document.getElementById("emlFile");
+    const loader = document.getElementById("loader");
+
+    if (!rawEmail.trim() && fileInput.files.length === 0) {
+        alert("Please paste raw email source or upload a .eml file.");
+        return;
+    }
+
+    loader.style.display = "inline";
+    const formData = new FormData();
+    if (fileInput.files.length > 0) {
+        formData.append("eml_file", fileInput.files[0]);
+    } else {
+        formData.append("raw_email", rawEmail);
+    }
+
+    try {
+        const res = await fetch("/analyze", { method: "POST", body: formData });
+        const data = await res.json();
+        loader.style.display = "none";
+
+        if (data.error) { alert(data.error); return; }
+
+        document.getElementById("results").style.display = "block";
+        const banner = document.getElementById("verdictBanner");
+        banner.className = "verdict-box " + (data.risk_score >= 50 ? "crit" : data.risk_score >= 25 ? "warn" : "clean");
+        banner.innerHTML = `
+            <div style="font-size: 20px; font-weight: bold;">${data.verdict} — Threat Score: ${data.risk_score}/100</div>
+            <div style="margin-top: 8px; font-size: 14px;"><strong>Recommended SOC / User Action:</strong> ${data.action}</div>
+        `;
+
+        const findingsDiv = document.getElementById("findingsContainer");
+        findingsDiv.innerHTML = data.findings.length ? data.findings.map(f => `
+            <div class="finding-item">
+                <strong>[${f.severity}] ${f.category}:</strong> ${f.detail}
+                <div class="awareness-note">Training Takeaway: ${f.awareness_tip}</div>
+            </div>
+        `).join("") : "<p>No technical or social engineering indicators detected.</p>";
+
+        const mitreDiv = document.getElementById("mitreContainer");
+        mitreDiv.innerHTML = data.mitre_techniques.length
+            ? "<strong>Mapped MITRE ATT&CK Techniques:</strong><br>" + data.mitre_techniques.map(t => `<span class="tag">${t}</span>`).join("")
+            : "";
+
+        document.getElementById("metaFrom").textContent = data.metadata.from;
+        document.getElementById("metaReply").textContent = data.metadata.reply_to;
+        document.getElementById("metaReturn").textContent = data.metadata.return_path;
+        document.getElementById("dnsDmarc").textContent = data.dns_security.dmarc_record;
+        document.getElementById("dnsSpf").textContent = data.dns_security.spf_record;
+
+        document.getElementById("ipAddr").textContent = data.metadata.originating_ip;
+        document.getElementById("ipScore").textContent = data.ip_reputation.score;
+        document.getElementById("ipIsp").textContent = data.ip_reputation.isp;
+        document.getElementById("ipGeo").textContent = `${data.ip_reputation.country} (${data.ip_reputation.reports || 0} reports)`;
+        document.getElementById("gsbSummary").textContent = data.gsb_matches > 0 ? `ALERT: ${data.gsb_matches} Malicious URL(s)` : data.gsb_status;
+
+        const urlBody = document.getElementById("urlTableBody");
+        urlBody.innerHTML = data.url_intel.length ? data.url_intel.map(u => `
+            <tr>
+                <td><code>${u.url}</code></td>
+                <td>${u.virustotal.malicious} Malicious (${u.virustotal.status})</td>
+                <td>${u.urlhaus.listed ? "LISTED (" + u.urlhaus.threat + ")" : "Clean"}</td>
+                <td>${u.openphish ? "LISTED IN FEED" : "Not Listed"}</td>
+            </tr>
+        `).join("") : "<tr><td colspan='4'>No URLs extracted from email body.</td></tr>";
+
+        const attBody = document.getElementById("attTableBody");
+        attBody.innerHTML = data.attachments.length ? data.attachments.map(a => `
+            <tr>
+                <td>${a.filename}</td>
+                <td>${a.size_kb} KB</td>
+                <td><code>${a.sha256}</code></td>
+                <td>${a.vt_hash_result.malicious} Detections (${a.vt_hash_result.status})</td>
+            </tr>
+        `).join("") : "<tr><td colspan='4'>No attachments detected in email.</td></tr>";
+
+    } catch (err) {
+        loader.style.display = "none";
+        alert("Analysis failed: " + err);
+    }
+}
+</script>
+</body>
+</html>
